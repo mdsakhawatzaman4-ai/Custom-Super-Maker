@@ -100,7 +100,7 @@ jobs:
             gdown --quiet --output stock_firmware.zip '12FoeBkPDHddj4lzd-T6pjHRQ8Ey3c2U8'
           elif [ -n "$URL" ]; then
             if [[ $URL == *"mega.nz"* ]]; then megadl "$URL" --path stock_firmware.zip
-            "; else wget -q --content-disposition -O stock_firmware.zip "$URL"; fi
+            ; else wget -q --content-disposition -O stock_firmware.zip "$URL"; fi
           else
             echo "::error::No device preset or URL selected." && exit 1
           fi
