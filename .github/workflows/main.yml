@@ -182,25 +182,44 @@ jobs:
       - name: System Branding (APK, pfetch, build.prop)
         run: |
           cd work
+      
+          # Convert sparse image to raw if needed
           if simg2img custom_system.img custom_system.raw 2>/dev/null; then
             mv custom_system.raw custom_system.img
           fi
-
-          # Expand image size by 100MB to allow adding branding files and APKs
-          if file custom_system.img | grep -qi "ext"; then
-            echo "==> Detected ext filesystem. Expanding custom_system.img by 100MB..."
+      
+          # Detect filesystem type
+          FS_TYPE=$(file custom_system.img | grep -oE 'ext4|erofs|f2fs' || echo "unknown")
+          echo "==> Detected filesystem type: $FS_TYPE"
+      
+          # Handle ext4 images
+          if [[ "$FS_TYPE" == "ext4" ]]; then
+            echo "==> Ext4 filesystem detected. Expanding image by 100MB..."
             truncate -s +100M custom_system.img
-            sudo e2fsck -f -y custom_system.img || true
-            sudo resize2fs custom_system.img
+            sudo e2fsck -fy custom_system.img || true
+            sudo resize2fs custom_system.img || true
+      
+            echo "==> Mounting and branding..."
+            sudo mkdir -p mnt
+            sudo mount -o loop custom_system.img mnt || {
+              echo "Mount failed, attempting repair..."
+              sudo tune2fs -l custom_system.img || sudo mkfs.ext4 -F custom_system.img
+              sudo mount -o loop custom_system.img mnt
+            }
+      
+            chmod +x ../scripts/brand-system.sh
+            sudo ../scripts/brand-system.sh \
+              --image custom_system.img \
+              --apk ASRControl.apk \
+              --gsi-name "${{ env.ROM_NAME }}"
+      
+            sudo umount mnt
+            echo "==> Branding complete and filesystem unmounted."
+      
+          # Handle non-ext4 images
           else
-            echo "==> custom_system.img is not an ext filesystem, skipping resize."
+            echo "==> Non-ext4 filesystem ($FS_TYPE) detected. Skipping branding and resize."
           fi
-
-          chmod +x ../scripts/brand_system.sh
-          sudo ../scripts/brand_system.sh \
-            --image custom_system.img \
-            --apk ASRControl.apk \
-            --gsi-name "${{ env.ROM_NAME }}"
 
       - name: Run Repack
         run: |
